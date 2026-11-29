@@ -89,6 +89,12 @@ OpenAI API-compatible endpoints.
 evroc think sharedmodel list
 ```
 
+> **Catalog names are not API model ids.** `sharedmodel list` prints catalog
+> names such as `nvidia-glm-5-3-nvfp4`. The `model` field of an API request needs
+> the provider-style id instead, such as `zai-org/GLM-5.3`. Sending a catalog name
+> returns `404 Unknown model`. Get valid ids from `GET /v1/models` or from
+> https://docs.evroc.com/products/think/supported-models.html.
+
 ### Use a shared model
 
 The endpoint is OpenAI API-compatible, so any OpenAI client works against
@@ -293,8 +299,12 @@ evroc think sharedmodel list
 evroc think instance list
 ```
 
-The `/v1/models` endpoint returns the same catalog for clients already holding a
-key, but there is no reason to mint one just to list models.
+The CLI prints catalog names (for example `nvidia-glm-5-3-nvfp4`), which are
+not valid in API requests. If the user needs the API model ids for the `model`
+field, point them to
+https://docs.evroc.com/products/think/supported-models.html, or, if they already
+have `EVROC_API_KEY` exported, to `GET /v1/models`. Do not mint a key just to
+list models.
 
 ## Quota errors (InsufficientQuota)
 
@@ -343,8 +353,11 @@ HALT: When an `instance create` command fails with `reason: InsufficientQuota`
   published release (e.g. `--version 20261019-1792428909-root-3d363240`).
 - **Dedicated vs shared**: Shared models are zero-deployment. Dedicated instances
   require choosing a model and size, then waiting for deployment.
-- **Model IDs use dashed format** matching `evroc think model list` output: e.g. `openai-gpt-oss-120b`,
-  not HuggingFace slash format.
+- **Two model ID formats**: `evroc think instance create --model` takes the dashed
+  catalog name from `evroc think model list` (e.g. `openai-gpt-oss-120b`). API
+  requests (`"model"` field) take the provider-style id from `GET /v1/models`
+  (e.g. `openai/gpt-oss-120b`). Using a dashed name in an API request returns
+  `404 Unknown model`.
 - **Size format**: Encodes GPU + resources, e.g. `1-b200-27c-240g`. Run
   `evroc think size list` for the authoritative list.
 - **API key expiry**: Keys created without `--expiry-timestamp` have no expiry.
