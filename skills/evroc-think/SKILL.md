@@ -80,15 +80,38 @@ OpenAI API-compatible endpoints.
 evroc think sharedmodel list
 ```
 
+> **Catalog names are not API model ids.** `sharedmodel list` prints catalog
+> names such as `nvidia-glm-5-3-nvfp4`. The `model` field of an API request needs
+> the provider-style id instead, such as `zai-org/GLM-5.3`. Sending a catalog name
+> returns `404 Unknown model`. Get valid ids from `GET /v1/models` (below) or from
+> https://docs.evroc.com/products/think/supported-models.html.
+
 ### Use a shared model (curl example)
 
+Do not create a throwaway key per request: each `apikey create` leaves a key on
+the account, and a second create with the same name fails with
+`409 AlreadyExists`. The key is shown only once and must not pass through the
+conversation. Ask the user to create a durable, descriptively named key once
+(optionally with `--expiry-timestamp`) and export it themselves as
+`EVROC_API_KEY`:
+
 ```bash
-TOKEN=$(evroc think apikey create temp-key)
-curl -H "Authorization: Bearer ${TOKEN}" \
+evroc think apikey create <purpose>-key --expiry-timestamp <RFC3339 time>
+```
+
+Then, with `EVROC_API_KEY` set by the user:
+
+```bash
+curl -H "Authorization: Bearer ${EVROC_API_KEY}" \
   https://models.think.evroc.com/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"<shared-model-id>","messages":[{"role":"user","content":"Hello"}]}'
+  -d '{"model":"<api-model-id, e.g. zai-org/GLM-5.3>","messages":[{"role":"user","content":"Hello"}]}'
 ```
+
+Reasoning models (for example GLM-5.3, Kimi-K2.6, Qwen3.6) spend part of
+`max_tokens` on reasoning, and those tokens are billed. If `max_tokens` is too
+small, the reply has `finish_reason: "length"` and `content: null`. Leave
+`max_tokens` unset or generous (for example 2000 or more).
 
 ## Dedicated Model Instances
 
@@ -266,9 +289,11 @@ Think exposes `https://models.think.evroc.com/v1` with OpenAI-compatible endpoin
 
 ### List models via API
 
+These are the ids to use in the `model` field of API requests. Requires
+`EVROC_API_KEY` set by the user (see above):
+
 ```bash
-TOKEN=$(evroc think apikey create temp-key)
-curl -s -H "Authorization: Bearer ${TOKEN}" \
+curl -s -H "Authorization: Bearer ${EVROC_API_KEY}" \
   https://models.think.evroc.com/v1/models | python3 -c \
   "import sys,json; [print(m['id']) for m in json.load(sys.stdin)['data']]"
 ```
@@ -304,8 +329,11 @@ HALT: When an `instance create` command fails with `reason: InsufficientQuota`
   published release (e.g. `--version 20261019-1792428909-root-3d363240`).
 - **Dedicated vs shared**: Shared models are zero-deployment. Dedicated instances
   require choosing a model and size, then waiting for deployment.
-- **Model IDs use dashed format** matching `evroc think model list` output: e.g. `openai-gpt-oss-120b`,
-  not HuggingFace slash format.
+- **Two model ID formats**: `evroc think instance create --model` takes the dashed
+  catalog name from `evroc think model list` (e.g. `openai-gpt-oss-120b`). API
+  requests (`"model"` field) take the provider-style id from `GET /v1/models`
+  (e.g. `openai/gpt-oss-120b`). Using a dashed name in an API request returns
+  `404 Unknown model`.
 - **Size format**: Encodes GPU + resources, e.g. `1-b200-27c-240g`. Run
   `evroc think size list` for the authoritative list.
 - **API key expiry**: Keys created without `--expiry-timestamp` have no expiry.
