@@ -13,7 +13,7 @@ Think Models.
 | `evroc-storage` | S3-compatible buckets, file stores, bucket service accounts, KMS keys |
 | `evroc-iam` | Projects, role bindings, service accounts, credentials, org users and invitations |
 | `evroc-loadbalancer` | Backend pools, services, health checks, L4 routes, listeners |
-| `evroc-think` | Dedicated GPU model instances, shared models, API keys, coding agent integration |
+| `evroc-think` | Dedicated GPU model instances, shared models, API keys |
 
 Each skill carries routing triggers ("Use when… Do NOT use for…"), verifiable
 completion criteria for every operation, explicit confirmation gates before any
