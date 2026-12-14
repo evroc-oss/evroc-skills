@@ -5,15 +5,16 @@ license: Apache-2.0
 compatibility: "Requires evroc CLI authenticated with evroc login. macOS or Linux."
 metadata:
   author: evroc
-  version: "1.5"
+  version: "1.6"
   category: ai
-allowed-tools: Read, Grep, Glob, LS
+allowed-tools: terminal, read_file
 ---
 
 # evroc-think
 
 Manage evroc Think Models — a Model-as-a-Service inference platform hosting leading
-open-source AI models on NVIDIA H100 and B200 GPUs.
+open-source AI models on sovereign EU-based hardware. Resolve GPU types and sizes
+from `evroc think size list` at runtime.
 
 Two modes of operation:
 1. **Shared Models** — managed by evroc, ready to use, OpenAI-compatible endpoints.
@@ -27,30 +28,25 @@ Read the full CLI reference when needed: [`references/cli-reference.md`](referen
 - User wants to list available models or instance sizes
 - User wants to list or use shared models
 - User wants to create or manage API keys for Think endpoints
-- User wants to launch a coding agent (Claude Code, Codex, Hermes, OpenCode, Aider)
-  with Think as backend
+- User wants to launch a coding agent (Aider, Claude Code, Codex, Crush, Goose,
+  Hermes, OpenClaw, OpenCode, Pi, Qwen Code) with Think as backend
 - User mentions "evroc" with "Think", "model", "inference", "GPU", "LLM", or "AI model"
 
 **Do NOT use for:** compute VMs, networking (public IPs, security groups, subnets, VPCs), IAM, storage, load balancers, or non-evroc model providers.
 
 ## Prerequisites
 
-Confirm the evroc CLI is installed:
+Ensure the evroc CLI is installed:
 
 ```bash
-evroc version
+bash scripts/check-cli.sh
 ```
 
-If the command is not found, the CLI is not installed. Do NOT try to install it
-yourself and do NOT pipe a remote script into a shell. Point the user at the
-official installation instructions at https://docs.evroc.com/ and stop until
-they confirm the CLI is on their PATH.
+CLI upgrade confirmation: `check-cli.sh` also runs `evroc upgrade --dry-run` and
+prints "UPGRADE AVAILABLE" when a newer CLI release exists. Upgrading replaces
+the binary mid-session, so it requires explicit user consent.
 
-CLI upgrade confirmation: check for a newer release with
-`evroc upgrade --dry-run`, which reports what it would do and changes nothing.
-Upgrading replaces the binary mid-session, so it requires explicit user consent.
-
-HALT: If the dry-run (or any command output) reports "UPGRADE AVAILABLE", you MUST:
+HALT: If check-cli.sh (or any command output) reports "UPGRADE AVAILABLE", you MUST:
 
 1. Show the user the dry-run report (current release, newer release, install path)
 2. Ask: "Upgrade the evroc CLI now? Type 'yes' to confirm."
@@ -62,21 +58,17 @@ Do NOT run `evroc upgrade` without explicit confirmation.
 A silence or ambiguous response is NOT confirmation.
 If the user declines, continue with the current CLI version.
 
-Then confirm the session is authenticated and a project is selected:
+Then authenticate:
 
 ```bash
-evroc config current-project
+bash scripts/check-auth.sh
 ```
 
-If that fails, authenticate:
+If it fails:
 
 ```bash
 evroc login
 ```
-
-If no project is selected, warn the user and continue: Think operations
-auto-create one. An unauthenticated session is fatal, so do not continue until
-`evroc login` succeeds.
 
 ## Shared Models
 
@@ -89,26 +81,18 @@ OpenAI API-compatible endpoints.
 evroc think sharedmodel list
 ```
 
-### Use a shared model
-
-The endpoint is OpenAI API-compatible, so any OpenAI client works against
-`https://models.think.evroc.com/v1` with a Think API key as the bearer token.
-
-To wire up a client, create a durable, descriptively named API key once and have
-the **user** put it in their own environment:
+### Use a shared model (curl example)
 
 ```bash
-evroc think apikey create <purpose>-key
+API_KEY=$(evroc think apikey create temp-key)
+curl -H "Authorization: Bearer ${API_KEY}" \
+  https://models.think.evroc.com/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"zai-org/GLM-5.3","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-The key is shown only at creation. Do NOT capture it into a shell variable,
-echo it, or embed it in a command you run — hand it to the user and let them
-export it. Do not create throwaway keys per request: each `apikey create` leaves
-a key on the account that someone has to clean up.
-
-For a ready-made integration, prefer `evroc think code init` (see Coding Agent
-Integration below), which configures the client without the key passing through
-the conversation.
+Resolve the model ID from live `evroc think sharedmodel list` output — never assume
+a fixed catalogue. The API key secret is shown only once, at creation.
 
 ## Dedicated Model Instances
 
@@ -123,7 +107,7 @@ evroc think model list
 ### Get model details
 
 ```bash
-evroc think model get <model-id> -o yaml
+evroc think model get zai-org/GLM-5.3 -o yaml
 ```
 
 ### List instance sizes
@@ -138,11 +122,12 @@ Sizes encode GPU type + resources, e.g. `1-b200-27c-240g` (1× B200, 27 vCPUs, 2
 
 ```bash
 evroc think instance create my-instance \
-  --model openai-gpt-oss-120b \
+  --model mistralai/Mistral-Medium-3.5-128B \
   --size 1-b200-27c-240g
 ```
 
-- `--model` — Required. Model ID from `evroc think model list` (dashed format).
+- `--model` — Required. Model ID from `evroc think model list`, in `provider/model-name`
+  slash format (e.g. `mistralai/Mistral-Medium-3.5-128B`).
 - `--size` — Required. Instance size ID from `evroc think size list`.
 - `--stopped` — Create in stopped state (default: running).
 
@@ -167,11 +152,16 @@ evroc think instance start my-instance
 evroc think instance stop my-instance
 ```
 
-### Update a model
+### Update an instance
+
+All of `--model`, `--size`, and `--stopped` are mutable — a size change does NOT
+require delete + recreate.
 
 ```bash
-evroc think instance update my-instance --model <new-model-id>
+evroc think instance update my-instance --model zai-org/GLM-5.3 --size 1-b200-27c-240g
 ```
+
+During a model or size switch the instance may briefly become unavailable.
 
 ### Delete an instance
 
@@ -209,6 +199,8 @@ evroc think apikey create my-key
 evroc think apikey create my-key --expiry-timestamp 2026-12-31T23:59:59Z
 ```
 
+The API key secret is shown exactly ONCE at creation — capture and store it immediately.
+
 ### List API keys
 
 ```bash
@@ -237,25 +229,29 @@ evroc think apikey delete my-key --force
 
 ## Coding Agent Integration
 
-Think can serve as the model backend for coding agents.
+Think can serve as the model backend for coding agents; `evroc think code`
+auto-handles API keys, proxy translation, and agent setup.
+
+Every `code <agent>` and `code init <agent>` subcommand accepts the same flags
+(full per-agent tables in [`references/cli-reference.md`](references/cli-reference.md)):
+
+- `--api-key` — Think API key (defaults to `EVROC_API_KEY` env var or auto-created
+  from the evroc CLI session)
+- `--model` — Model to use (defaults to Kimi-K2.5)
 
 ### One-off session (no config files written)
 
 ```bash
-# Claude Code
-evroc think code claude
-
-# Codex
-evroc think code codex
-
-# Hermes Agent
-evroc think code hermes
-
-# OpenCode
-evroc think code opencode
-
-# Aider
 evroc think code aider
+evroc think code claude     # Claude Code
+evroc think code codex
+evroc think code crush
+evroc think code goose
+evroc think code hermes     # Hermes Agent
+evroc think code openclaw
+evroc think code opencode
+evroc think code pi
+evroc think code qwen       # Qwen Code
 ```
 
 This sets `OPENAI_API_KEY` and `OPENAI_BASE_URL` for the session and spawns the agent.
@@ -267,38 +263,77 @@ automatically if you don't have one.
 Write agent-specific config files into your project directory:
 
 ```bash
-# Claude Code → CLAUDE.md + .claude/settings.local.json
-evroc think code init claude
-
-# Codex → ~/.codex/config.toml
-evroc think code init codex
-
-# Hermes Agent → ~/.hermes/config.yaml
-evroc think code init hermes
-
-# OpenCode → opencode.jsonc
-evroc think code init opencode
+evroc think code init aider      # .aider.conf.yml
+evroc think code init claude     # CLAUDE.md + .claude/settings.local.json
+evroc think code init codex      # ~/.codex/config.toml
+evroc think code init continue   # ~/.continue/config.yaml
+evroc think code init crush      # crush.json
+evroc think code init goose      # ~/.config/goose/config.yaml
+evroc think code init hermes     # ~/.hermes/config.yaml
+evroc think code init openclaw   # ~/.openclaw/openclaw.json
+evroc think code init opencode   # opencode.jsonc
+evroc think code init pi         # ~/.pi/agent/models.json
+evroc think code init qwen       # ~/.qwen/settings.json
 ```
 
 ## Inference API
 
 Think exposes `https://models.think.evroc.com/v1` with OpenAI-compatible endpoints.
 
-### List models
+### Endpoint surface
 
-Use the CLI rather than an authenticated API call — it needs no key handling:
+| Endpoint | Purpose |
+|---|---|
+| `/v1/chat/completions` | Chat, streaming, tool calling, vision input |
+| `/v1/embeddings` | Text embeddings |
+| `/v1/audio/transcriptions` | Speech-to-text |
+| `/v1/rerank` | Reranking (non-standard; used by reranker models) |
+| `/v1/models` | List available models |
+
+`/v1/chat/completions` supports `model`, `messages`, `stream`, `temperature`,
+`max_tokens`, `tools`, `response_format`, `top_p`, `seed`, `user`, and
+`prompt_cache_key`.
+
+### Caching (shared models)
+
+- Caches are isolated per Project — never shared across Projects, even with
+  identical request content.
+- Cache hits are reported in `usage.prompt_tokens_details.cached_tokens` and
+  billed at a reduced rate.
+- Reuse requires an exact prefix match, from the first message.
+- Control who your caches can be shared with via the `user` and `prompt_cache_key`
+  request fields — requests differing in either never share caches.
+- Caching cannot be turned off per-request; transcription models don't use caching.
+
+### List models via API
 
 ```bash
-evroc think sharedmodel list
-evroc think instance list
+API_KEY=$(evroc think apikey create temp-key)
+curl -s -H "Authorization: Bearer ${API_KEY}" \
+  https://models.think.evroc.com/v1/models | python3 -c \
+  "import sys,json; [print(m['id']) for m in json.load(sys.stdin)['data']]"
 ```
 
-The `/v1/models` endpoint returns the same catalog for clients already holding a
-key, but there is no reason to mint one just to list models.
+## Reasoning Controls
+
+Reasoning models spend tokens thinking before answering; thinking is returned in the
+`reasoning` field and counted in `usage.completion_tokens_details.reasoning_tokens`.
+Reasoning tokens are billed as output and count toward `max_tokens`.
+
+- `thinking_token_budget` — platform-enforced exact cap on reasoning tokens
+  (`-1` or omit for no limit); supported on reasoning models only.
+- `reasoning_effort` — model-dependent graded hint: `none|minimal|low|medium|high|xhigh|max`.
+- `chat_template_kwargs` — model-specific switches (e.g. disable thinking).
+
+GLM-5.3 cannot disable thinking — cap it with `thinking_token_budget` instead.
+Hitting `max_tokens` mid-thought ends the response with `finish_reason: "length"`.
+Per-model support, disable switches, and examples:
+[`references/reasoning.md`](references/reasoning.md).
 
 ## Quota errors (InsufficientQuota)
 
-Dedicated instance creation fails with HTTP 503 (or 403) when the organization's GPU quota is exhausted. The evroc-think service returns `status: 503, reason: InsufficientQuota` — note the status code differs from compute/networking (403), but the `reason` field is the same. Match on `reason: InsufficientQuota`, not the status code.
+Dedicated instance creation fails with HTTP 503 (or 403) when the organization's GPU quota is exhausted. The evroc-think service returns `status: 503, reason: InsufficientQuota` — note the status code differs from compute/networking (403), but the `reason` field is the same. Match on `reason: InsufficientQuota`, not the status code. This is distinct from a
+plain HTTP 503 "high load" response — those are transient, not quota failures.
 
 Committed quotas are org-wide: current usage in ANY project of the organization counts against the same GPU limit. A 403/503 on an empty project usually means another project (or a GPU VM) consumed the GPU quota.
 
@@ -307,23 +342,7 @@ Stopped instances may not consume quota immediately: a `--stopped` instance crea
 HALT: When an `instance create` command fails with `reason: InsufficientQuota`
 (any HTTP status — 503 or 403), you MUST:
 
-1. Run `evroc quotas orgquotas get` for the human-readable table, or read the
-   per-model GPU numbers with:
-
-   ```bash
-   evroc quotas orgquotas get -o json | jq -r '
-     ((.spec.quotas.compute.gpus // {}) + (.status.quotaUsage.compute.gpus // {})) as $models
-     | . as $root
-     | $models | keys[] as $m
-     | [$m,
-        ($root.status.quotaUsage.compute.gpus[$m] // 0),
-        ($root.spec.quotas.compute.gpus[$m] // 0)]
-     | @tsv'
-   ```
-
-   GPU quota is keyed by model name, and a model can appear under the limit but
-   not under usage (or the reverse), so take the union of both key sets rather
-   than iterating over one.
+1. Run: `bash scripts/check-quota.sh gpus` (or `evroc quotas orgquotas get`)
 2. Report to the user VERBATIM: for each GPU model, current usage and limit — e.g.
    "GPUs B200: 2/2 used — at limit"
 3. State: "To request a quota increase, contact support@evroc.com"
@@ -334,8 +353,8 @@ HALT: When an `instance create` command fails with `reason: InsufficientQuota`
 
 ## Pitfalls
 
-- **CLI upgrade, never silent**: `evroc upgrade` replaces the CLI binary.
-  `evroc upgrade --dry-run` reports "UPGRADE AVAILABLE" — the agent must ask the user and receive an
+- **CLI upgrade, never silent**: `evroc upgrade` replaces the CLI binary. `check-cli.sh` reports
+  "UPGRADE AVAILABLE" via `evroc upgrade --dry-run` — the agent must ask the user and receive an
   explicit 'yes' before running `evroc upgrade` (see Prerequisites HALT). Version flag trap:
   the CLI reports its version with the `evroc version` subcommand (this always exists);
   `evroc --version` and `evroc -v` do NOT exist on the CLI root. The only valid `--version` flag is
@@ -343,10 +362,15 @@ HALT: When an `instance create` command fails with `reason: InsufficientQuota`
   published release (e.g. `--version 20261019-1792428909-root-3d363240`).
 - **Dedicated vs shared**: Shared models are zero-deployment. Dedicated instances
   require choosing a model and size, then waiting for deployment.
-- **Model IDs use dashed format** matching `evroc think model list` output: e.g. `openai-gpt-oss-120b`,
-  not HuggingFace slash format.
+- **Model IDs use slash format** (`provider/model-name`, e.g. `zai-org/GLM-5.3`,
+  `mistralai/Mistral-Medium-3.5-128B`), not flat dashed names. Resolve IDs from live
+  `evroc think model list` / `evroc think sharedmodel list` output at runtime instead
+  of asserting a fixed catalogue.
 - **Size format**: Encodes GPU + resources, e.g. `1-b200-27c-240g`. Run
-  `evroc think size list` for the authoritative list.
+  `evroc think size list` for the authoritative list of sizes and GPU types.
+- **API key secret shown once**: The key secret is displayed exactly once at
+  creation and never again (`apikey list` won't show it). Capture and store it —
+  e.g. a shell variable or `EVROC_API_KEY` — immediately after creating the key.
 - **API key expiry**: Keys created without `--expiry-timestamp` have no expiry.
   Set an expiry for short-lived access.
 - **Code integration auto-creates resources**: `evroc think code` and
@@ -354,12 +378,28 @@ HALT: When an `instance create` command fails with `reason: InsufficientQuota`
   `evroc think apikey list` after to see what was created.
 - **OpenAI API compatibility**: Endpoints follow OpenAI format.
   Any OpenAI-compatible client works.
+- **evroc/roc is a managed alias**: Requests to `evroc/roc` go to evroc's current
+  chosen model, which can change without notice. When reproducibility matters, pin
+  a concrete provider/model ID instead.
+- **Rate limiting**: HTTP 429 = rate limited, HTTP 503 = high load with no server
+  available — honor the `Retry-After` header when retrying. The service is busiest
+  9am–5pm CET; non-interactive workloads get better throughput outside those hours.
+  Distinguish from the InsufficientQuota 503 quota signal: quota failures carry
+  `reason: InsufficientQuota`, rate-limit/high-load responses do not.
 - **Dedicated instances consume org GPU quota**: GPU-backed dedicated instances count against
   `compute.gpus.<model>` in the org quota, shared with GPU VM flavors. Check real availability with
-  `evroc quotas orgquotas get` before creating.
+  `bash scripts/check-quota.sh gpus` or `evroc quotas orgquotas get` before creating.
   Quota errors from the think service come back as HTTP 503 `InsufficientQuota` (not 403 like
   compute/networking) — match on the `reason` field, not the status code.
   A `--stopped` instance create can succeed even when quota shows 0 available;
   quota is accounted when the instance starts.
-- **CLI aliases**: `mi` for `modelinstance`/`instance`, `ls` for `list`,
-  `rm`/`del` for `delete`, `new` for `create`.
+- **Watermarked outputs / compliance**: LLM outputs generated with `temp != 0` are
+  watermarked per the EU AI Act (statistical mechanism in the token distribution).
+  If you expose generated content to end users, the deployer — you — bears the
+  duties to disclose AI interaction and mark generated output.
+- **Model deprecation**: Retiring models get at least 1 month notice before removal
+  (badged on the model card, console, and API). Re-list models at runtime with
+  `evroc think model list` / `sharedmodel list` instead of reusing remembered IDs.
+- **CLI aliases** (verified against live `--help`): `ls` for `list`, `del`/`rm` for
+  `delete`, `new` for `create`, `u` for `update`. There is NO `modelinstance`/`mi`
+  command and NO plural `models`/`sizes` commands — use `instance`, `model`, `size`.

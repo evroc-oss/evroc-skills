@@ -25,11 +25,16 @@ packages:
 write_files:
   - path: /etc/rancher/k3s/config.yaml
     content: |
+      # Disable k3s's own cloud controller so the evroc CCM initializes nodes
+      disable-cloud-controller: true
+      kubelet-arg:
+        - "cloud-provider=external"
       tls-san:
         - ${rancher_hostname}
 
 runcmd:
   # Install K3s (single-node Kubernetes with embedded etcd) with shared token
+  # disable-cloud-controller / kubelet-arg come from the config file above
   - export INSTALL_K3S_VERSION="${k3s_version}"
   - curl -sfL https://get.k3s.io | sh -s - server --cluster-init --tls-san "${rancher_hostname}" --write-kubeconfig-mode "0644" --token "${k3s_token}"
 

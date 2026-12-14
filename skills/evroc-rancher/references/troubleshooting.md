@@ -109,6 +109,30 @@ Common causes:
 - Server not ready when agent tried to join (the cloud-init has a 30s sleep, but the server may need longer)
 - Security group blocking port 9345 (K3s supervisor port)
 
+## Nodes never initialize after installing the evroc CCM
+
+Nodes keep the `node.cloudprovider.kubernetes.io/uninitialized` taint and the evroc
+CCM never sets provider IDs or topology labels.
+
+**Root cause:** K3s must be installed with its bundled cloud controller disabled so
+the evroc CCM can manage nodes. Without `disable-cloud-controller` and
+`kubelet-arg: ["cloud-provider=external"]`, k3s's own cloud controller initializes
+nodes first and the evroc CCM is never consulted
+(docs/products/kubernetes/deploy-self-managed.md). This cannot be fixed on a
+running cluster — the templates set it in `/etc/rancher/k3s/config.yaml` at install
+time:
+
+```yaml
+disable-cloud-controller: true
+kubelet-arg:
+  - "cloud-provider=external"
+```
+
+`disable-cloud-controller` is a server-only flag; on agent (workload) nodes the
+equivalent is `kubelet-arg: ["cloud-provider=external"]` in the agent's config.
+
+**Fix:** Destroy and redeploy with the current templates.
+
 ## Terraform provider: no credentials / project not set
 
 ```

@@ -69,6 +69,16 @@ resource "evroc_security_group" "rancher" {
     remote_ip = "0.0.0.0/0"
   }
 
+  # Node-port range for services behind CCM-backed load balancers
+  rule {
+    name      = "allow-node-ports"
+    direction = "Ingress"
+    protocol  = "TCP"
+    port      = 30000
+    end_port  = 32767
+    remote_ip = "0.0.0.0/0"
+  }
+
   # Allow all outbound TCP traffic
   rule {
     name      = "allow-all-tcp-egress"

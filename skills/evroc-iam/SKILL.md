@@ -1,11 +1,11 @@
 ---
 name: evroc-iam
-description: "Use when the user wants to create, list, inspect, or delete evroc projects; grant or revoke role bindings; manage service accounts and their credentials (including rs256-jwt and hmac-sigv4 credential types); enable or disable service accounts; retrieve an access token; or manage organization users and invitations (list, invite, resend, revoke, remove). Requires the evroc CLI. Do NOT trigger for compute, networking, storage (including buckets and KMS keys), or Think model tasks."
+description: "Use when the user wants to create, list, inspect, or delete evroc projects; grant or revoke role bindings; manage service accounts and their credentials (including rs256-jwt and hmac-sigv4 credential types); enable or disable service accounts; retrieve an access token; view organization quota limits; or manage organization users and invitations (list, invite, resend, revoke, remove). Requires the evroc CLI. Do NOT trigger for compute, networking, storage (including buckets and KMS keys), or Think model tasks."
 license: Apache-2.0
 compatibility: "Requires evroc CLI authenticated with evroc login. macOS or Linux."
 metadata:
   author: evroc
-  version: "1.4"
+  version: "1.5"
   category: security
 allowed-tools: terminal, read_file
 ---
@@ -30,6 +30,7 @@ Read the full CLI reference when needed: [`references/cli-reference.md`](referen
 - User wants to enable or disable a service account
 - User wants to list available roles or check permissions
 - User wants to retrieve an access token for API calls
+- User wants to view organization quota limits or current usage against them
 - User wants to list, invite, remove, or manage organization users
 - User wants to create or revoke an organization invitation
 - User mentions "evroc" with "IAM", "project", "role", "permission", "service account", "access", "user", "member", or "invitation"
@@ -170,6 +171,12 @@ Wildcards for one path segment:
 --resource /compute/projects/my-project/regions/se-sto/virtualMachines/*
 ```
 
+- **Not every role can be resource-limited**: `evroc iam rb roles` returns each
+  role's `resources` list — an empty list means the role can't be scoped. In a
+  `--resource` FQID, the service group, resource type, and scope ID must be
+  literal values; `*` is only valid in trailing segments. Validation is
+  stricter since v1beta2 (Oct 2026).
+
 ### Grant an organization role
 
 ```bash
@@ -198,6 +205,14 @@ evroc iam rb list-me
 evroc iam rb get <binding-name>
 ```
 
+### Role binding IDs
+
+A binding's `metadata.id` is derived from its principal: `u-<user-id>` for
+users, `sa-<project-id>.<service-account-id>` for service accounts. A principal
+has at most one binding per project and one per organization (enforced in
+v1beta2). To grant more roles, re-run `evroc iam rb assign` — never create a
+second binding for the same principal and scope.
+
 ### Revoke a single role
 
 ```bash
@@ -205,6 +220,9 @@ evroc iam rb revoke \
   --principal /iam/users/<user-id> \
   --role /iam/roles/computeOperator
 ```
+
+`evroc iam rb revoke` is idempotent. Revoking the last role from a binding
+silently deletes the binding resource.
 
 ### Delete all roles for a principal
 
@@ -245,6 +263,29 @@ curl -X POST \
   }' \
   https://api.evroc.com/iam/v1beta1/testPermissions
 ```
+
+Use `testPermissions` (above) to check the CURRENT caller's access. To evaluate
+ANOTHER principal's access, use `checkAccess` with a `principal` field (requires
+`iam.roleBindings.read` on the scope):
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer ***" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "principal": "/iam/projects/my-project/serviceAccounts/ci-robot",
+    "checks": [
+      {
+        "permission": "compute.virtualMachines.start",
+        "resource": "/compute/projects/my-project/regions/se-sto/virtualMachines/my-vm"
+      }
+    ]
+  }' \
+  https://api.evroc.com/iam/v1beta1/checkAccess
+```
+
+A caller without `iam.roleBindings.read` gets `404`, so a forbidden check does
+not reveal whether the scope exists.
 
 ## Service Accounts
 
@@ -325,9 +366,10 @@ can't change the expiration after the credential is created.
 
 For `rs256-jwt` credentials, the access token lifetime is separate from the
 credential expiration: the short-lived access token expires automatically and
-the workload must request a new one. The `--access-token-lifetime` flag no
-longer exists on `credential create` — the API controls the access token
-lifetime.
+the workload must request a new one. Lifetime bounds: default 300s, minimum
+60s, maximum 28800s (8 hours), set at credential creation. The
+`--access-token-lifetime` flag no longer exists on `credential create` — the
+lifetime is set through the API at creation time.
 
 #### List credentials
 
@@ -407,6 +449,9 @@ Organization members are managed through the `evroc usersmanagement` command
 group (alias `um`; the same commands also exist under `evroc iam usersmanagement`).
 Managing members requires the `/iam/roles/organizationOwner` or
 `/iam/roles/organizationAccessAdministrator` organization role.
+
+An evroc account can belong to multiple organizations. Org-scoped commands act
+on the current profile's organization.
 
 ### List users
 
@@ -502,6 +547,22 @@ evroc iam get-access-token
 evroc iam get-user-info
 ```
 
+## Quotas
+
+View the current profile's organization quotas — compute, load balancers, and
+networking usage across all projects in the organization:
+
+```bash
+# Table of current usage vs limit per resource (default)
+evroc quotas orgquotas get
+
+# Raw output
+evroc quotas orgquotas get -o yaml    # or -o json
+```
+
+Viewing requires the `/iam/roles/quotaViewer` role (permission
+`quotas.orgQuotas.read`). To raise a limit, contact evroc support.
+
 ## Key Predefined Roles
 
 | Role | Scope | Description |
@@ -535,7 +596,8 @@ Run `evroc iam rb roles` for the complete list.
 - **Credential expiry is immutable**: Min 24 hours, max 2 years. You can't
   change the expiration after creation — create a new credential instead.
 - **Access token lifetime is separate from credential expiry**: For `rs256-jwt`
-  credentials, the short-lived access token expires on its own schedule and the
+  credentials, the short-lived access token expires on its own schedule (default
+  300s, min 60s, max 28800s = 8h, set at credential creation) and the
   workload must request a new one. This is independent of the credential's own
   expiration. NOTE: `--access-token-lifetime` was removed from
   `evroc iam serviceaccount credential create` — it is not a valid flag.
@@ -551,10 +613,14 @@ Run `evroc iam rb roles` for the complete list.
   Use revoke for suspected compromise, delete for cleanup.
 - **Principals use FQIDs, not emails**: Role bindings reference users by user ID
   (e.g. `/iam/users/5a9bb4ea-...`), not email. Service accounts use
-  `/iam/projects/<project-id>/serviceAccounts/<sa-id>`. Find user IDs in the
-  evroc Console.
+  `/iam/projects/<project-id>/serviceAccounts/<sa-id>`. Find user IDs with
+  `evroc usersmanagement user list` (or the Console's Users Management tab) —
+  never an email.
 - **Organization roles ≠ project access**: Organization roles govern only org-level
   operations. Grant project roles for access to project resources.
+- **Permission failures return 404, not 403**: A `404` from an evroc API can
+  mean "no permission" rather than "not found". Check `evroc iam rb list-me`
+  before concluding a resource doesn't exist.
 - **Role assignment is idempotent**: Re-running with the same principal+role replaces
   the resource list. Use `--resource` to scope, or omit it for all resources.
 - **PermissionSets are deprecated**: Use role bindings. PermissionSets were a binary
@@ -568,7 +634,9 @@ Run `evroc iam rb roles` for the complete list.
   `evroc iam serviceaccount label <name> --add key=value --remove key`.
   See [`references/cli-reference.md`](references/cli-reference.md) for details.
 - **MFA is OTP-only**: TOTP is the only supported MFA mechanism.
-- **Brute force protection**: After 10 failed login attempts, the account is locked for
-  ~10 minutes with no visual indication.
+- **Brute force protection**: After 10 failed login attempts the account enters a
+  lockout with no visual indication — initially 1 minute, escalating up to 10
+  minutes with further failed attempts. The failure counter resets after 4 hours
+  with no failed attempts.
 - **CLI aliases**: `rb` for `rolebinding`, `sa` for `serviceaccount`, `ls` for `list`,
   `rm`/`del` for `delete`, `new` for `create`.

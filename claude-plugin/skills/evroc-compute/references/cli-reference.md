@@ -21,7 +21,7 @@ Aliases: create, new
 | `--running` | bool | Whether the VM should be running (default: true). |
 | `--security-group` | strings | Security group name. Repeatable for multiple groups. |
 | `--ssh-authorized-key` | strings | Public key for SSH access. Repeatable for multiple keys. |
-| `--stack-type` | string | Network stack: `dual-stack`, `ipv6-only`. `ipv4-only` is deprecated. |
+| `--stack-type` | string | Network stack: `dual-stack`, `ipv6-only`. Defaults to the subnet's stack type. `ipv4-only` is deprecated — invalid on new VMs. |
 | `--subnet` | string | Name of subnet to attach VM to. |
 | `--compute-profile-ref` | string | Compute profile: `<series>.<size>` (e.g. `a1a.m`). `--vm-virtual-resources-ref` is a backwards-compatible alias. |
 | `--zone` | string | Zone. |
@@ -48,6 +48,19 @@ evroc compute virtualmachine get <name> [flags]
 |---|---|---|
 | `-o, --out` | string | Output: `yaml` (default), `json`, `list`. |
 
+### evroc compute vm console-logs
+
+Get console logs for a VM — first-line diagnostic for boot failures, especially
+on custom-disk-image VMs.
+
+```
+evroc compute virtualmachine console-logs <name> [flags]
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `-o, --out` | string | Output: `yaml` (default), `json`, `list`. |
+
 ### evroc compute vm update
 
 ```
@@ -59,11 +72,13 @@ Aliases: update, u
 |---|---|---|
 | `--append` | bool | Additive changes to lists (disks, security groups). |
 | `--boot-from` | bools | Whether disk should be booted from. Per disk. |
+| `--compute-profile-ref` | string | New compute profile (resize). VM must be stopped. |
 | `--disk` | strings | Disk to attach. Repeatable. |
 | `--placement-group` | string | Placement group name. |
 | `--public-ip` | string | Public IP to assign. |
 | `--running` | bool | Whether VM should be running (default: true). |
 | `--security-group` | strings | Security group name. Repeatable. |
+| `--stack-type` | string | Network stack: `dual-stack`, `ipv6-only`. `ipv4-only` is deprecated — invalid on new VMs. Change requires the VM stopped. |
 
 ### evroc compute vm delete
 
@@ -127,9 +142,11 @@ let the user choose. (Check custom user-uploaded images with
 | `opensuse.16-0.1` | openSUSE | 16.0 | 50 GB |
 | `opensuse.15-6.1` | openSUSE | 15.6 | 50 GB |
 | `opensuse.15-5.1` | openSUSE | 15.5 | 50 GB |
-| `sles.16-0.1` | SLES | 16.0 | not listed — verify with `diskimage get` |
+| `sles.16-1.1` | SLES | 16.1 | 50 GB |
+| `sles.16-0.1` | SLES | 16.0 | 50 GB |
 | `sles.15-6.1` | SLES | 15.6 | 50 GB |
 | `sles.15-5.1` | SLES | 15.5 | 50 GB |
+| `sl-micro.6-2.1` | SL Micro | 6.2 | 50 GB |
 | `sl-micro.6-1.1` | SL Micro | 6.1 | 50 GB |
 
 > GPU VMs only support Ubuntu 24.04 or custom disk images.
@@ -217,6 +234,19 @@ storage bucket. Register them with `evroc compute customdiskimage` and reference
 them via `--custom-image` on `evroc compute disk create` (NOT `--image`, which
 is reserved for the platform catalog above).
 
+> **Note:** The create command has no `--service-account` flag. First grant the
+> evroc-managed importer service account read access:
+>
+> ```bash
+> evroc iam rolebinding assign \
+>   --principal /iam/projects/compute-custom-disk-image-importer/serviceAccounts/<project-id> \
+>   --role /iam/roles/storageViewer \
+>   --resource /storage/projects/<project-id>/regions/<region>/buckets/<bucket>
+> ```
+>
+> Scope `--resource` to the whole bucket (above) or a single object
+> (`.../buckets/<bucket>/objects/<path>/<file>`).
+
 ### evroc compute customdiskimage create
 
 ```
@@ -233,7 +263,6 @@ Aliases: create, new
 | `--os-name` | string | Optional OS name. |
 | `--os-version` | string | Optional OS version. |
 | `--path` | string | Path of the image in the bucket. |
-| `--service-account` | string | Service account name for accessing the bucket. |
 | `--size-amount` | int32 | Default disk size amount. |
 | `--size-unit` | string | Default disk size unit: `KB`, `MB`, `GB`, `TB`. |
 | `--version` | string | Image version to use (defaults to latest). |
@@ -485,8 +514,10 @@ Compute profiles (`--compute-profile-ref`) use the format `<series>.<size>`:
 | Series | Type | Sizes |
 |---|---|---|
 | `a1a` | General purpose | `xs`, `s`, `m`, `l`, `xl`, `2xl` |
-| `c1a` | Compute optimized | `xs`, `s`, `m`, `l`, `xl`, `2xl` |
-| `m1a` | Memory optimized | `xs`, `s`, `m`, `l`, `xl`, `2xl` |
+| `c1a` | Compute optimized | `s`, `m`, `l`, `xl`, `2xl` |
+| `m1a` | Memory optimized | `s`, `m`, `l`, `xl` |
+| `gn-l40s` | GPU (NVIDIA L40S) | `s`, `m`, `l` |
+| `gn-b200` | GPU (NVIDIA B200) | `s`, `m`, `l`, `xl` |
 
 Example: `a1a.m` = general purpose, medium size.
 
