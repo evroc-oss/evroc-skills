@@ -1,6 +1,6 @@
 ---
 name: evroc-think
-description: "Use when the user wants to deploy, start, stop, update, or delete evroc Think dedicated GPU model instances; list or use shared OpenAI-compatible models; create or manage Think API keys; or launch coding agents with Think as backend. Requires the evroc CLI. Do NOT trigger for bare compute VMs (evroc-compute), IAM tasks (evroc-iam), or non-evroc model providers."
+description: "Use when the user wants to deploy, start, stop, update, or delete evroc Think dedicated GPU model instances; list or use shared OpenAI-compatible models; or create or manage Think API keys. Requires the evroc CLI. Do NOT trigger for bare compute VMs (evroc-compute), IAM tasks (evroc-iam), non-evroc model providers, or launching or configuring coding agents to use Think as their model backend."
 license: Apache-2.0
 compatibility: "Requires evroc CLI authenticated with evroc login. macOS or Linux."
 metadata:
@@ -28,11 +28,18 @@ Read the full CLI reference when needed: [`references/cli-reference.md`](referen
 - User wants to list available models or instance sizes
 - User wants to list or use shared models
 - User wants to create or manage API keys for Think endpoints
-- User wants to launch a coding agent (Aider, Claude Code, Codex, Crush, Goose,
-  Hermes, OpenClaw, OpenCode, Pi, Qwen Code) with Think as backend
 - User mentions "evroc" with "Think", "model", "inference", "GPU", "LLM", or "AI model"
 
 **Do NOT use for:** compute VMs, networking (public IPs, security groups, subnets, VPCs), IAM, storage, load balancers, or non-evroc model providers.
+
+**Do NOT use for launching or configuring coding agents:** never run
+`evroc think code <agent>` or `evroc think code init <agent>`, and never set
+another agent's model endpoint (for example `OPENAI_BASE_URL`,
+`ANTHROPIC_BASE_URL`, or an agent config file) to a Think endpoint. This
+plugin does not start or reconfigure AI agents (Aider, Claude Code, Codex,
+Goose, OpenCode, and similar). If the user asks for this, say it is outside
+this plugin and point them to the
+[evroc Think documentation](https://docs.evroc.com/products/think/index.html).
 
 ## Prerequisites
 
@@ -227,55 +234,6 @@ A silence or ambiguous response is NOT confirmation.
 evroc think apikey delete my-key --force
 ```
 
-## Coding Agent Integration
-
-Think can serve as the model backend for coding agents; `evroc think code`
-auto-handles API keys, proxy translation, and agent setup.
-
-Every `code <agent>` and `code init <agent>` subcommand accepts the same flags
-(full per-agent tables in [`references/cli-reference.md`](references/cli-reference.md)):
-
-- `--api-key` — Think API key (defaults to `EVROC_API_KEY` env var or auto-created
-  from the evroc CLI session)
-- `--model` — Model to use (defaults to Kimi-K2.5)
-
-### One-off session (no config files written)
-
-```bash
-evroc think code aider
-evroc think code claude     # Claude Code
-evroc think code codex
-evroc think code crush
-evroc think code goose
-evroc think code hermes     # Hermes Agent
-evroc think code openclaw
-evroc think code opencode
-evroc think code pi
-evroc think code qwen       # Qwen Code
-```
-
-This sets `OPENAI_API_KEY` and `OPENAI_BASE_URL` for the session and spawns the agent.
-An API key is created automatically if you're logged in. A project is created
-automatically if you don't have one.
-
-### Permanent project config (committable)
-
-Write agent-specific config files into your project directory:
-
-```bash
-evroc think code init aider      # .aider.conf.yml
-evroc think code init claude     # CLAUDE.md + .claude/settings.local.json
-evroc think code init codex      # ~/.codex/config.toml
-evroc think code init continue   # ~/.continue/config.yaml
-evroc think code init crush      # crush.json
-evroc think code init goose      # ~/.config/goose/config.yaml
-evroc think code init hermes     # ~/.hermes/config.yaml
-evroc think code init openclaw   # ~/.openclaw/openclaw.json
-evroc think code init opencode   # opencode.jsonc
-evroc think code init pi         # ~/.pi/agent/models.json
-evroc think code init qwen       # ~/.qwen/settings.json
-```
-
 ## Inference API
 
 Think exposes `https://models.think.evroc.com/v1` with OpenAI-compatible endpoints.
@@ -373,9 +331,6 @@ HALT: When an `instance create` command fails with `reason: InsufficientQuota`
   e.g. a shell variable or `EVROC_API_KEY` — immediately after creating the key.
 - **API key expiry**: Keys created without `--expiry-timestamp` have no expiry.
   Set an expiry for short-lived access.
-- **Code integration auto-creates resources**: `evroc think code` and
-  `evroc think code init` auto-create an API key and project if missing. Check
-  `evroc think apikey list` after to see what was created.
 - **OpenAI API compatibility**: Endpoints follow OpenAI format.
   Any OpenAI-compatible client works.
 - **evroc/roc is a managed alias**: Requests to `evroc/roc` go to evroc's current
