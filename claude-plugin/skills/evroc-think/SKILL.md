@@ -7,7 +7,7 @@ metadata:
   author: evroc
   version: "1.6"
   category: ai
-allowed-tools: terminal, read_file
+allowed-tools: Read, Grep, Glob
 ---
 
 # evroc-think
@@ -90,9 +90,11 @@ evroc think sharedmodel list
 
 ### Use a shared model (curl example)
 
+Create a key with `evroc think apikey create <name>` and substitute it for
+`YOUR_API_KEY`:
+
 ```bash
-API_KEY=$(evroc think apikey create temp-key)
-curl -H "Authorization: Bearer ${API_KEY}" \
+curl -H "Authorization: Bearer YOUR_API_KEY" \
   https://models.think.evroc.com/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"zai-org/GLM-5.3","messages":[{"role":"user","content":"Hello"}]}'
@@ -265,9 +267,10 @@ Think exposes `https://models.think.evroc.com/v1` with OpenAI-compatible endpoin
 
 ### List models via API
 
+Replace `YOUR_API_KEY` with a Think API key:
+
 ```bash
-API_KEY=$(evroc think apikey create temp-key)
-curl -s -H "Authorization: Bearer ${API_KEY}" \
+curl -s -H "Authorization: Bearer YOUR_API_KEY" \
   https://models.think.evroc.com/v1/models | python3 -c \
   "import sys,json; [print(m['id']) for m in json.load(sys.stdin)['data']]"
 ```

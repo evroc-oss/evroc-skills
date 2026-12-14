@@ -7,7 +7,7 @@ metadata:
   author: evroc
   version: "1.6"
   category: networking
-allowed-tools: terminal, read_file
+allowed-tools: Read, Grep, Glob
 ---
 
 # evroc-loadbalancer
