@@ -2,10 +2,10 @@
 name: evroc-rancher
 description: "Use when the user wants to deploy, inspect, or destroy Rancher Manager on evroc cloud using Terraform. Covers K3s provisioning, cloud-init automation, and full lifecycle management. Do NOT trigger for bare VM creation (see evroc-compute), networking resources (see evroc-networking), IAM tasks (evroc-iam), or Think model deployment (evroc-think)."
 license: Apache-2.0
-compatibility: "Requires Terraform, evroc CLI authenticated with evroc login, curl, git, jq, and SSH. macOS or Linux. evroc account needs at least 2 free public IPs (3-IP quota). On first run, terraform init downloads the evroc provider binary (~20 MB) from registry.terraform.io."
+compatibility: "Requires Terraform, evroc CLI authenticated with evroc login, curl, git, jq, and SSH. macOS or Linux. Requires 1 public IP for the Rancher server plus 1 per workload node (org-level quota — check availability with scripts/check-public-ip-quota.sh). On first run, terraform init downloads the evroc provider binary (~20 MB) from registry.terraform.io."
 metadata:
   author: evroc
-  version: "1.4"
+  version: "1.5"
   category: orchestration
 allowed-tools: terminal, read_file
 ---
@@ -18,12 +18,28 @@ Terraform provider. Cloud-init automates the full software stack.
 
 For troubleshooting, read: [`references/troubleshooting.md`](references/troubleshooting.md).
 
+## Scope and upstream paths
+
+This skill's Terraform + K3s deployment suits small/test clusters. Docs call CAPE
+(Cluster API for evroc) "the recommended path for production clusters"
+(docs/products/kubernetes/deploy-self-managed.md, cape.md): CAPE manages the full
+cluster lifecycle declaratively (scaling, rolling upgrades, VM replacement). Point
+production workloads at CAPE (docs /products/kubernetes/cape.html). This skill does
+NOT manage CAPE.
+
 ## When to Use
 
 - User wants to deploy Rancher on evroc
 - User wants to destroy an evroc Rancher deployment
 - User wants to check the status of a Rancher deployment on evroc
 - User mentions "rancher" and "evroc" together in a deployment context
+- User wants Rancher to provision downstream clusters that delegate infrastructure
+  creation to evroc via CAPE, the CCM, and the CSI driver
+
+**Supported topologies** (docs/products/kubernetes.md):
+
+- Rancher **inside** evroc, running on an evroc VM — what this skill's deployment creates
+- Rancher **outside** evroc, provisioning and managing clusters on evroc
 
 **Do NOT use for:** bare VM creation without Rancher, networking (public IPs,
 security groups, subnets, VPCs), IAM tasks, storage buckets, or Think models.
@@ -171,6 +187,21 @@ into the work directory at deploy time:
 | `cloud-init-rancher.yaml` | Cloud-init: K3s server + cert-manager + Rancher Helm |
 | `cloud-init-workload.yaml` | Cloud-init: K3s agent joining the server cluster |
 
+## Cloud integration components (CCM and CSI driver)
+
+Downstream clusters integrate with the evroc platform via two components (not
+installed by this skill's templates — users install them per
+docs/products/kubernetes/):
+
+- **CCM** (evroc Cloud Controller Manager): backs `type: LoadBalancer` services
+  with evroc load balancers and public IPs; labels nodes with topology, sets
+  provider IDs. The node-port range 30000-32767 must be open in the security group
+  for the load balancer to reach nodes (opened in `main.tf`).
+- **CSI driver**: provisions PersistentVolumes backed by evroc Disks. ext4-only;
+  no volume snapshots, cloning, or expansion yet; requires Kubernetes v1.28+.
+- Both authenticate with evroc service accounts bound to the `kubernetesCCMAgent`
+  and `kubernetesCSIAgent` roles (create via the **evroc-iam** skill).
+
 ## Pitfalls
 
 - **CLI upgrade, never silent**: `evroc upgrade` replaces the CLI binary. `check-cli.sh` reports
@@ -194,8 +225,13 @@ into the work directory at deploy time:
 - **Password requirements**: The Rancher admin password must be at least 14
   characters. Shorter passwords cause the Helm install to fail silently.
 - **K3s version**: Pinned to `v1.35.7+k3s1` in `variables.tf` for Rancher chart
-  compatibility (requires `kubeVersion < 1.36.0`). Do not override to v1.36.x
+  compatibility (requires `kubeVersion < 1.36.0`). The pin also satisfies the CSI
+  driver's Kubernetes v1.28+ floor. Do not override to v1.36.x
   without also bumping the Rancher chart version.
 - **Terraform provider**: The `.terraform/` directory is NOT committed. On first
   deploy, `terraform init` downloads the evroc provider from
   `registry.terraform.io`. Requires internet access for the first run.
+- **Terraform tooling**: OpenTofu 1.9+ works as a drop-in replacement for Terraform
+  with this configuration. For shared/team deployments, use the evroc S3-compatible
+  bucket remote state backend. Resources created via the Console or CLI can be
+  imported into Terraform (`terraform import`).

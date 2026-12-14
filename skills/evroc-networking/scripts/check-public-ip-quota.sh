@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# evroc-networking ELASTIC IPv4 QUOTA CHECKER
+# evroc-networking PUBLIC IPv4 QUOTA CHECKER
 # Checks real org quota from the API instead of a hardcoded 3-address limit.
 #
 # Usage:
@@ -29,10 +29,10 @@ USED=$(jq -r '(.status.quotaUsage.networking.publicIPs // 0)' <<<"${DATA}")
 LIMIT=$(jq -r '(.spec.quotas.networking.publicIPs // 0)' <<<"${DATA}")
 AVAILABLE=$(( LIMIT - USED ))
 
-echo "Elastic IPv4 quota: ${USED}/${LIMIT} used, ${AVAILABLE} available"
+echo "Public IPv4 quota: ${USED}/${LIMIT} used, ${AVAILABLE} available"
 
 if [[ ${AVAILABLE} -lt ${NEEDED} ]]; then
-    echo "Error: Need ${NEEDED} elastic IPv4 addresses, but only ${AVAILABLE} available."
+    echo "Error: Need ${NEEDED} public IPv4 addresses, but only ${AVAILABLE} available."
     echo "Free IPs with: evroc networking publicip delete <id>"
     echo "Note: IPv6 addresses have no quota. Each VM in an IPv6-enabled subnet gets one automatically."
     echo "To request a quota increase, contact support@evroc.com"

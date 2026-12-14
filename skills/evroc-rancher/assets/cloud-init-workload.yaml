@@ -22,6 +22,15 @@ package_update: true
 packages:
   - curl
 
+write_files:
+  # Kubelet must run with an external cloud provider so the evroc CCM
+  # initializes nodes. k3s's own cloud controller runs only on the server
+  # node, where it is disabled via the server's config.
+  - path: /etc/rancher/k3s/config.yaml
+    content: |
+      kubelet-arg:
+        - "cloud-provider=external"
+
 runcmd:
   # Wait for the Rancher server K3s to be ready before joining
   - sleep 30

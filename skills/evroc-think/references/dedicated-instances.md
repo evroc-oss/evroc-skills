@@ -23,15 +23,18 @@ Complete guide for managing dedicated Think model instances (isolated GPU resour
 
 ## Model Selection
 
-Models use dashed IDs (from `evroc think model list`):
+Model IDs use the `provider/model-name` slash format (from `evroc think model list`):
 
 ```bash
 # Filter by name
 evroc think model list | grep "gpt-oss"
 
 # Full details (context length, supported profiles, etc.)
-evroc think model get openai-gpt-oss-120b -o yaml
+evroc think model get openai/gpt-oss-120b -o yaml
 ```
+
+Resolve IDs from live `evroc think model list` output at runtime — don't assume a
+fixed catalogue.
 
 ## Size Selection
 
@@ -64,14 +67,17 @@ evroc think size list
 
 ## Updating Instances
 
-The only mutable field is the model (`--model`). To change the size, you must delete and recreate the instance.
+`--model`, `--size`, and `--stopped` are all mutable via `instance update` — changing the size does NOT require delete and recreate.
 
 ```bash
 # Change the running model
 evroc think instance update my-instance --model <new-model-id>
+
+# Change the size
+evroc think instance update my-instance --size <new-size-id>
 ```
 
-**Caveat**: During the model switch, the instance may briefly become unavailable (depends on model size and download speed).
+**Caveat**: During a model or size switch, the instance may briefly become unavailable (depends on model size and download speed).
 
 ## Troubleshooting
 

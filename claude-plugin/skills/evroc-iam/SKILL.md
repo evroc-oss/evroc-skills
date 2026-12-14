@@ -1,13 +1,13 @@
 ---
 name: evroc-iam
-description: "Use when the user wants to create, list, inspect, or delete evroc projects; grant or revoke role bindings; manage service accounts and their credentials (including rs256-jwt and hmac-sigv4 credential types); enable or disable service accounts; retrieve an access token; or manage organization users and invitations (list, invite, resend, revoke, remove). Requires the evroc CLI. Do NOT trigger for compute, networking, storage (including buckets and KMS keys), or Think model tasks."
+description: "Use when the user wants to create, list, inspect, or delete evroc projects; grant or revoke role bindings; manage service accounts and their credentials (including rs256-jwt and hmac-sigv4 credential types); enable or disable service accounts; retrieve an access token; view organization quota limits; or manage organization users and invitations (list, invite, resend, revoke, remove). Requires the evroc CLI. Do NOT trigger for compute, networking, storage (including buckets and KMS keys), or Think model tasks."
 license: Apache-2.0
 compatibility: "Requires evroc CLI authenticated with evroc login. macOS or Linux."
 metadata:
   author: evroc
-  version: "1.4"
+  version: "1.5"
   category: security
-allowed-tools: Read, Grep, Glob, LS
+allowed-tools: terminal, read_file
 ---
 
 # evroc-iam
@@ -30,6 +30,7 @@ Read the full CLI reference when needed: [`references/cli-reference.md`](referen
 - User wants to enable or disable a service account
 - User wants to list available roles or check permissions
 - User wants to retrieve an access token for API calls
+- User wants to view organization quota limits or current usage against them
 - User wants to list, invite, remove, or manage organization users
 - User wants to create or revoke an organization invitation
 - User mentions "evroc" with "IAM", "project", "role", "permission", "service account", "access", "user", "member", or "invitation"
@@ -38,22 +39,17 @@ Read the full CLI reference when needed: [`references/cli-reference.md`](referen
 
 ## Prerequisites
 
-Confirm the evroc CLI is installed:
+Ensure the evroc CLI is installed:
 
 ```bash
-evroc version
+bash scripts/check-cli.sh
 ```
 
-If the command is not found, the CLI is not installed. Do NOT try to install it
-yourself and do NOT pipe a remote script into a shell. Point the user at the
-official installation instructions at https://docs.evroc.com/ and stop until
-they confirm the CLI is on their PATH.
+CLI upgrade confirmation: `check-cli.sh` also runs `evroc upgrade --dry-run` and
+prints "UPGRADE AVAILABLE" when a newer CLI release exists. Upgrading replaces
+the binary mid-session, so it requires explicit user consent.
 
-CLI upgrade confirmation: check for a newer release with
-`evroc upgrade --dry-run`, which reports what it would do and changes nothing.
-Upgrading replaces the binary mid-session, so it requires explicit user consent.
-
-HALT: If the dry-run (or any command output) reports "UPGRADE AVAILABLE", you MUST:
+HALT: If check-cli.sh (or any command output) reports "UPGRADE AVAILABLE", you MUST:
 
 1. Show the user the dry-run report (current release, newer release, install path)
 2. Ask: "Upgrade the evroc CLI now? Type 'yes' to confirm."
@@ -65,21 +61,17 @@ Do NOT run `evroc upgrade` without explicit confirmation.
 A silence or ambiguous response is NOT confirmation.
 If the user declines, continue with the current CLI version.
 
-Then confirm the session is authenticated and a project is selected:
+Then authenticate:
 
 ```bash
-evroc config current-project
+bash scripts/check-auth.sh
 ```
 
-If that fails, authenticate:
+If it fails:
 
 ```bash
 evroc login
 ```
-
-A missing project is not fatal here: IAM operations don't strictly require one to
-be selected. An unauthenticated session is fatal, so do not continue until
-`evroc login` succeeds.
 
 ## Projects
 
@@ -179,6 +171,12 @@ Wildcards for one path segment:
 --resource /compute/projects/my-project/regions/se-sto/virtualMachines/*
 ```
 
+- **Not every role can be resource-limited**: `evroc iam rb roles` returns each
+  role's `resources` list — an empty list means the role can't be scoped. In a
+  `--resource` FQID, the service group, resource type, and scope ID must be
+  literal values; `*` is only valid in trailing segments. Validation is
+  stricter since v1beta2 (Oct 2026).
+
 ### Grant an organization role
 
 ```bash
@@ -207,6 +205,14 @@ evroc iam rb list-me
 evroc iam rb get <binding-name>
 ```
 
+### Role binding IDs
+
+A binding's `metadata.id` is derived from its principal: `u-<user-id>` for
+users, `sa-<project-id>.<service-account-id>` for service accounts. A principal
+has at most one binding per project and one per organization (enforced in
+v1beta2). To grant more roles, re-run `evroc iam rb assign` — never create a
+second binding for the same principal and scope.
+
 ### Revoke a single role
 
 ```bash
@@ -214,6 +220,9 @@ evroc iam rb revoke \
   --principal /iam/users/<user-id> \
   --role /iam/roles/computeOperator
 ```
+
+`evroc iam rb revoke` is idempotent. Revoking the last role from a binding
+silently deletes the binding resource.
 
 ### Delete all roles for a principal
 
@@ -239,30 +248,44 @@ This revokes every role for that principal on the selected scope.
 
 ### Test permissions via API
 
-The IAM API exposes a `testPermissions` endpoint that reports whether a
-principal holds specific permissions on a resource. It takes a JSON body of
-`checks`, each naming a `permission` and a `resource`:
-
-```json
-{
-  "checks": [
-    {
-      "permission": "compute.virtualMachines.start",
-      "resource": "/compute/projects/my-project/regions/se-sto/virtualMachines/my-vm"
-    }
-  ]
-}
+```bash
+TOKEN=$(evroc iam get-access-token)
+curl -X POST \
+  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "checks": [
+      {
+        "permission": "compute.virtualMachines.start",
+        "resource": "/compute/projects/my-project/regions/se-sto/virtualMachines/my-vm"
+      }
+    ]
+  }' \
+  https://api.evroc.com/iam/v1beta1/testPermissions
 ```
 
-Calling it requires a bearer token, which `evroc iam get-access-token` mints
-(short-lived, expires in minutes). Do NOT capture that token into a shell
-variable, echo it, or write it to a file. Point the user at the API
-documentation at https://docs.evroc.com/ to make the call themselves, or infer
-effective permissions from the role bindings instead:
+Use `testPermissions` (above) to check the CURRENT caller's access. To evaluate
+ANOTHER principal's access, use `checkAccess` with a `principal` field (requires
+`iam.roleBindings.read` on the scope):
 
 ```bash
-evroc iam rb list
+curl -X POST \
+  -H "Authorization: Bearer ***" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "principal": "/iam/projects/my-project/serviceAccounts/ci-robot",
+    "checks": [
+      {
+        "permission": "compute.virtualMachines.start",
+        "resource": "/compute/projects/my-project/regions/se-sto/virtualMachines/my-vm"
+      }
+    ]
+  }' \
+  https://api.evroc.com/iam/v1beta1/checkAccess
 ```
+
+A caller without `iam.roleBindings.read` gets `404`, so a forbidden check does
+not reveal whether the scope exists.
 
 ## Service Accounts
 
@@ -343,9 +366,10 @@ can't change the expiration after the credential is created.
 
 For `rs256-jwt` credentials, the access token lifetime is separate from the
 credential expiration: the short-lived access token expires automatically and
-the workload must request a new one. The `--access-token-lifetime` flag no
-longer exists on `credential create` — the API controls the access token
-lifetime.
+the workload must request a new one. Lifetime bounds: default 300s, minimum
+60s, maximum 28800s (8 hours), set at credential creation. The
+`--access-token-lifetime` flag no longer exists on `credential create` — the
+lifetime is set through the API at creation time.
 
 #### List credentials
 
@@ -388,14 +412,13 @@ evroc iam serviceaccount credential delete cred-1 --service-account my-sa --forc
 ### Using a credential
 
 For `rs256-jwt` credentials, the private key (a JSON Web Key) is printed at
-creation time and cannot be retrieved again. The user must store it themselves,
-where their workload can read it; the evroc SDKs read the service account ID and
-secret from the workload's own environment. See https://docs.evroc.com/ for the
-variable names the SDK expects.
+creation time. Store it where the workload can read it, e.g. as environment
+variables (the evroc Go SDK reads these):
 
-Do NOT echo, copy, or write that private key anywhere on the user's behalf, and
-do not place it in a shell command. Tell the user to capture it from the
-`credential create` output directly.
+```bash
+export EVROC_SERVICE_ACCOUNT_ID="my-sa"
+export EVROC_SERVICE_ACCOUNT_SECRET="<private-key>"
+```
 
 For `hmac-sigv4` credentials, the access key ID and secret access key are
 returned at creation time. Use them to configure your S3 client.
@@ -426,6 +449,9 @@ Organization members are managed through the `evroc usersmanagement` command
 group (alias `um`; the same commands also exist under `evroc iam usersmanagement`).
 Managing members requires the `/iam/roles/organizationOwner` or
 `/iam/roles/organizationAccessAdministrator` organization role.
+
+An evroc account can belong to multiple organizations. Org-scoped commands act
+on the current profile's organization.
 
 ### List users
 
@@ -514,16 +540,28 @@ These act on the CURRENT user's own account, not on other members.
 ## Access Tokens
 
 ```bash
+# Get a short-lived bearer token
+evroc iam get-access-token
+
 # Get current user info
 evroc iam get-user-info
 ```
 
-`evroc iam get-access-token` mints a short-lived bearer token for calling the
-evroc APIs directly. Run it only when the user explicitly asks for a token, and
-show the output to them without storing it: do not assign it to a variable, pass
-it into another command, write it to a file, or repeat it later in the
-conversation. For everything these skills do, the authenticated CLI session is
-enough and no token needs to be handled.
+## Quotas
+
+View the current profile's organization quotas — compute, load balancers, and
+networking usage across all projects in the organization:
+
+```bash
+# Table of current usage vs limit per resource (default)
+evroc quotas orgquotas get
+
+# Raw output
+evroc quotas orgquotas get -o yaml    # or -o json
+```
+
+Viewing requires the `/iam/roles/quotaViewer` role (permission
+`quotas.orgQuotas.read`). To raise a limit, contact evroc support.
 
 ## Key Predefined Roles
 
@@ -544,8 +582,8 @@ Run `evroc iam rb roles` for the complete list.
 
 ## Pitfalls
 
-- **CLI upgrade, never silent**: `evroc upgrade` replaces the CLI binary.
-  `evroc upgrade --dry-run` reports "UPGRADE AVAILABLE" — the agent must ask the user and receive an
+- **CLI upgrade, never silent**: `evroc upgrade` replaces the CLI binary. `check-cli.sh` reports
+  "UPGRADE AVAILABLE" via `evroc upgrade --dry-run` — the agent must ask the user and receive an
   explicit 'yes' before running `evroc upgrade` (see Prerequisites HALT). Version flag trap:
   the CLI reports its version with the `evroc version` subcommand (this always exists);
   `evroc --version` and `evroc -v` do NOT exist on the CLI root. The only valid `--version` flag is
@@ -558,7 +596,8 @@ Run `evroc iam rb roles` for the complete list.
 - **Credential expiry is immutable**: Min 24 hours, max 2 years. You can't
   change the expiration after creation — create a new credential instead.
 - **Access token lifetime is separate from credential expiry**: For `rs256-jwt`
-  credentials, the short-lived access token expires on its own schedule and the
+  credentials, the short-lived access token expires on its own schedule (default
+  300s, min 60s, max 28800s = 8h, set at credential creation) and the
   workload must request a new one. This is independent of the credential's own
   expiration. NOTE: `--access-token-lifetime` was removed from
   `evroc iam serviceaccount credential create` — it is not a valid flag.
@@ -574,10 +613,14 @@ Run `evroc iam rb roles` for the complete list.
   Use revoke for suspected compromise, delete for cleanup.
 - **Principals use FQIDs, not emails**: Role bindings reference users by user ID
   (e.g. `/iam/users/5a9bb4ea-...`), not email. Service accounts use
-  `/iam/projects/<project-id>/serviceAccounts/<sa-id>`. Find user IDs in the
-  evroc Console.
+  `/iam/projects/<project-id>/serviceAccounts/<sa-id>`. Find user IDs with
+  `evroc usersmanagement user list` (or the Console's Users Management tab) —
+  never an email.
 - **Organization roles ≠ project access**: Organization roles govern only org-level
   operations. Grant project roles for access to project resources.
+- **Permission failures return 404, not 403**: A `404` from an evroc API can
+  mean "no permission" rather than "not found". Check `evroc iam rb list-me`
+  before concluding a resource doesn't exist.
 - **Role assignment is idempotent**: Re-running with the same principal+role replaces
   the resource list. Use `--resource` to scope, or omit it for all resources.
 - **PermissionSets are deprecated**: Use role bindings. PermissionSets were a binary
@@ -591,7 +634,9 @@ Run `evroc iam rb roles` for the complete list.
   `evroc iam serviceaccount label <name> --add key=value --remove key`.
   See [`references/cli-reference.md`](references/cli-reference.md) for details.
 - **MFA is OTP-only**: TOTP is the only supported MFA mechanism.
-- **Brute force protection**: After 10 failed login attempts, the account is locked for
-  ~10 minutes with no visual indication.
+- **Brute force protection**: After 10 failed login attempts the account enters a
+  lockout with no visual indication — initially 1 minute, escalating up to 10
+  minutes with further failed attempts. The failure counter resets after 4 hours
+  with no failed attempts.
 - **CLI aliases**: `rb` for `rolebinding`, `sa` for `serviceaccount`, `ls` for `list`,
   `rm`/`del` for `delete`, `new` for `create`.

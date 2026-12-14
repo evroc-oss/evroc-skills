@@ -35,7 +35,7 @@ Aliases: delete, del, rm
 
 | Flag | Type | Description |
 |---|---|---|
-| `--force` | bool | Skip interactive prompts. |
+| `--force` | bool | Skips interactive prompts and executes destructive actions. |
 
 ## Instances
 
@@ -87,7 +87,7 @@ evroc think instance stop <instance-id> [flags]
 
 | Flag | Type | Description |
 |---|---|---|
-| `--force` | bool | Skip interactive prompts. |
+| `--force` | bool | Skips interactive prompts and executes destructive actions. |
 
 ### evroc think instance update
 
@@ -95,6 +95,9 @@ evroc think instance stop <instance-id> [flags]
 evroc think instance update <instance-id> [flags]
 Aliases: update, u
 ```
+
+`--model`, `--size`, and `--stopped` are all mutable — changing size does not
+require delete + recreate.
 
 | Flag | Type | Description |
 |---|---|---|
@@ -111,7 +114,7 @@ Aliases: delete, del, rm
 
 | Flag | Type | Description |
 |---|---|---|
-| `--force` | bool | Skip interactive prompts. |
+| `--force` | bool | Skips interactive prompts and executes destructive actions. |
 
 ## Models
 
@@ -192,16 +195,17 @@ Supported agents:
 | `evroc think code pi` | Pi |
 | `evroc think code qwen` | Qwen Code |
 
-### evroc think code hermes
+### Flags on every code and code-init subcommand
 
-```
-evroc think code hermes [flags]
-```
+Every `evroc think code <agent>` and `evroc think code init <agent>` subcommand
+accepts the same flags:
 
 | Flag | Type | Description |
 |---|---|---|
 | `--api-key` | string | Think API key (defaults to `EVROC_API_KEY` env var or auto-created from evroc CLI session). |
 | `--model` | string | Model to use (defaults to Kimi-K2.5). |
+
+`evroc think code` auto-handles API keys, proxy translation, and agent setup.
 
 ### evroc think code init
 

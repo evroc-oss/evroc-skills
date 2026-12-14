@@ -227,6 +227,10 @@ Aliases: create, new
 | `--service-account` | string | Service account ID (required). |
 | `--type` | string | Credential type: `rs256-jwt` (default, evroc public API) or `hmac-sigv4` (S3 compatible API). |
 
+For `rs256-jwt` credentials, the access token lifetime is set at credential
+creation: default 300s, min 60s, max 28800s (8 hours). There is no
+`--access-token-lifetime` flag — it was removed from `credential create`.
+
 ### evroc iam serviceaccount credential list
 
 ```
@@ -390,32 +394,52 @@ evroc iam get-user-info [flags]
 |---|---|---|
 | `-o, --out` | string | Output: `yaml` (default), `json`, `list`. |
 
+## Quotas
+
+Quota commands live under top-level `evroc quotas`, not `evroc iam`.
+
+### evroc quotas orgquotas get
+
+```
+evroc quotas orgquotas get [flags]
+```
+
+Get the organization quotas for the current profile. Viewing requires the
+`/iam/roles/quotaViewer` role (permission `quotas.orgQuotas.read`).
+
+| Flag | Type | Description |
+|---|---|---|
+| `-o, --out` | string | Output: `table` (default), `yaml`, `json`. |
+
 ## Predefined Roles
 
-20 predefined roles across project and organization scopes. Use `evroc iam rb
-roles` for the full list with permissions.
+21 predefined roles (156 unique permissions) across project and organization
+scopes. The authoritative runtime source is `evroc iam rb roles` output — use it
+for exact permission lists (it also returns each role's `resources`, the
+resource types the role can be scoped to).
 
-| Role ID | Scope | Permissions |
-|---|---|---|
-| `/iam/roles/projectOwner` | project | 141 |
-| `/iam/roles/projectContributor` | project | 135 |
-| `/iam/roles/projectAccessAdministrator` | project | 19 |
-| `/iam/roles/computeOperator` | project | 27 |
-| `/iam/roles/computeViewer` | project | 11 |
-| `/iam/roles/storageOperator` | project | 28 |
-| `/iam/roles/networkingOperator` | project | 25 |
-| `/iam/roles/networkingUser` | project | 3 |
-| `/iam/roles/networkingViewer` | project | 9 |
-| `/iam/roles/loadBalancerOperator` | project | 21 |
-| `/iam/roles/loadBalancerViewer` | project | 9 |
-| `/iam/roles/thinkOperator` | project | 23 |
-| `/iam/roles/thinkViewer` | project | 13 |
-| `/iam/roles/securityIncidentResponder` | project | 31 |
-| `/iam/roles/quotaViewer` | project | 4 |
-| `/iam/roles/cicdInfrastructureManager` | project | 43 |
-| `/iam/roles/organizationOwner` | organization | 23 |
-| `/iam/roles/organizationViewer` | organization | 7 |
-| `/iam/roles/organizationProjectCreator` | organization | 7 |
-| `/iam/roles/organizationAccessAdministrator` | organization | 19 |
+| Role ID | Scope | Description | Permissions |
+|---|---|---|---|
+| `/iam/roles/cicdInfrastructureManager` | project | Provision and manage infrastructure for CI/CD pipelines. | 58 |
+| `/iam/roles/computeOperator` | project | Create, manage, and operate compute resources within a project. | 36 |
+| `/iam/roles/computeViewer` | project | Read-only access to compute resources (virtual machines, disks, placement groups). | 13 |
+| `/iam/roles/kubernetesWorkerOrchestrator` | project | K8s worker orchestration: attaches subnets/security groups and references VPCs for worker nodes. | 3 |
+| `/iam/roles/loadBalancerOperator` | project | Create, manage, and operate load balancer resources within a project. | 35 |
+| `/iam/roles/loadBalancerViewer` | project | Read-only access to load balancer resources. | 13 |
+| `/iam/roles/networkingOperator` | project | Create, manage, and operate networking resources within a project. | 28 |
+| `/iam/roles/networkingViewer` | project | Read-only access to networking resources. | 9 |
+| `/iam/roles/organizationAccessAdministrator` | organization | Manages role bindings, invitations, and users within an organization. | 19 |
+| `/iam/roles/organizationOwner` | organization | Full control over an organization, its projects, and all access management. | 23 |
+| `/iam/roles/organizationProjectCreator` | organization | Can create and view projects within an organization. | 7 |
+| `/iam/roles/organizationViewer` | organization | Read-only access to an organization and its projects. | 7 |
+| `/iam/roles/projectAccessAdministrator` | project | Manages role bindings within a project. | 19 |
+| `/iam/roles/projectContributor` | project | Create and manage service resources within a project; no access management. | 178 |
+| `/iam/roles/projectOwner` | project | Full control over a project, including all service resources and access management. | 184 |
+| `/iam/roles/quotaViewer` | project | Read-only quota access; view org quotas with `evroc quotas orgquotas get` (`quotas.orgQuotas.read`). | 4 |
+| `/iam/roles/securityIncidentResponder` | project | Read access for incident response across compute and networking. | 41 |
+| `/iam/roles/storageOperator` | project | Manage storage buckets, their configuration and their contents. | 32 |
+| `/iam/roles/storageViewer` | project | Read-only access to object storage buckets and their contents. | 6 |
+| `/iam/roles/thinkOperator` | project | Create, manage, and operate Think instances, API keys, and chats. | 24 |
+| `/iam/roles/thinkViewer` | project | Read-only access to Think instances, API keys, and chats. | 13 |
 
-See the [evroc IAM permissions reference](https://docs.evroc.com/products/iam/concepts/permissions.html) for the authoritative list.
+See the [evroc IAM permissions reference](https://docs.evroc.com/products/iam/concepts/permissions.html) for the documented list.

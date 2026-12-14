@@ -20,7 +20,7 @@ Aliases: list, ls
 
 | Flag | Type | Description |
 |---|---|---|
-| `-l, --label-selector` | string | Kubernetes-style label selector. |
+| `-l, --label-selector` | string | Kubernetes-style selector syntax; works with label keys from userLabels and systemLabels using the prefixed syntax (e.g. `team in (frontend,backend)`, `networking.evroc.com/managed-network=default`). |
 | `-o, --out` | string | Output: `yaml`, `json`, `list` (default: `list`). |
 
 ### evroc networking publicip get
@@ -49,7 +49,7 @@ Aliases: delete, del, rm
 Add or remove labels on a public IP.
 
 ```
-evroc networking publicip label <name> [flags]
+evroc networking publicip label [flags]
 ```
 
 | Flag | Type | Description |
@@ -68,7 +68,7 @@ Aliases: create, new
 
 | Flag | Type | Description |
 |---|---|---|
-| `--vpc` | string | Name of the VPC for this security group. |
+| `--vpc` | string | Optional — defaults apply when omitted. Name or full reference ID of the VPC for this security group. The full reference ID form (starting with `/`) allows a VPC in another project. |
 
 ### evroc networking securitygroup list
 
@@ -79,7 +79,7 @@ Aliases: list, ls
 
 | Flag | Type | Description |
 |---|---|---|
-| `-l, --label-selector` | string | Kubernetes-style label selector. |
+| `-l, --label-selector` | string | Kubernetes-style selector syntax; works with label keys from userLabels and systemLabels using the prefixed syntax (e.g. `team in (frontend,backend)`, `networking.evroc.com/managed-network=default`). |
 | `-o, --out` | string | Output: `yaml`, `json`, `list` (default: `list`). |
 
 ### evroc networking securitygroup get
@@ -116,9 +116,10 @@ evroc networking securitygroup addrule <name> [flags]
 | `--name` | string | Name of the rule. Must be unique per security group. |
 | `--port` | int | Port the rule applies to (empty or `0` indicates all ports). |
 | `--protocol` | string | Protocol: `All`, `TCP`, `UDP`, `ICMP`. |
-| `--remote-ip-or-cidr` | string | IP address or CIDR block. Should not be specified with `--security-group` or `--subnet`. |
-| `--security-group` | string | Name of the security group for traffic source/dest. Alternative to positional argument. |
-| `--subnet` | string | Name of the subnet for traffic source/dest. Should not be specified with `--remote-ip-or-cidr` or `--security-group`. |
+| `--remote-ip-or-cidr` | string | IP address or CIDR block. Should not be specified with `--security-group`, `--subnet` or `--vpc`. |
+| `--security-group` | string | Name of the security group that traffic is allowed to/from. Should not be specified with `--remote-ip-or-cidr`, `--subnet` or `--vpc`. |
+| `--subnet` | string | Name of the subnet for traffic source/dest. Should not be specified with `--remote-ip-or-cidr`, `--security-group` or `--vpc`. |
+| `--vpc` | string | Name or full reference ID of the VPC that traffic is allowed to/from. Must match the security group's own VPC. Full reference ID form (starting with `/`) is required when the security group references a VPC in another project. Should not be specified with `--remote-ip-or-cidr`, `--security-group` or `--subnet`. |
 
 ### evroc networking securitygroup removerule
 
@@ -135,7 +136,7 @@ evroc networking securitygroup removerule <name> [flags]
 Add or remove labels on a security group.
 
 ```
-evroc networking securitygroup label <name> [flags]
+evroc networking securitygroup label [flags]
 ```
 
 | Flag | Type | Description |
@@ -168,7 +169,7 @@ Aliases: list, ls
 
 | Flag | Type | Description |
 |---|---|---|
-| `-l, --label-selector` | string | Kubernetes-style label selector. |
+| `-l, --label-selector` | string | Kubernetes-style selector syntax; works with label keys from userLabels and systemLabels using the prefixed syntax (e.g. `team in (frontend,backend)`, `networking.evroc.com/managed-network=default`). |
 | `-o, --out` | string | Output: `yaml`, `json`, `list` (default: `list`). |
 
 ### evroc networking subnet get
@@ -197,7 +198,7 @@ Aliases: delete, del, rm
 Add or remove labels on a subnet.
 
 ```
-evroc networking subnet label <name> [flags]
+evroc networking subnet label [flags]
 ```
 
 | Flag | Type | Description |
@@ -228,7 +229,7 @@ Aliases: list, ls
 
 | Flag | Type | Description |
 |---|---|---|
-| `-l, --label-selector` | string | Kubernetes-style label selector. |
+| `-l, --label-selector` | string | Kubernetes-style selector syntax; works with label keys from userLabels and systemLabels using the prefixed syntax (e.g. `team in (frontend,backend)`, `networking.evroc.com/managed-network=default`). |
 | `-o, --out` | string | Output: `yaml`, `json`, `list` (default: `list`). |
 
 ### evroc networking vpc get
@@ -257,7 +258,7 @@ Aliases: delete, del, rm
 Add or remove labels on a VPC.
 
 ```
-evroc networking virtualprivatecloud label <name> [flags]
+evroc networking virtualprivatecloud label [flags]
 ```
 
 | Flag | Type | Description |

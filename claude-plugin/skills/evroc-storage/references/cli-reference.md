@@ -56,7 +56,10 @@ Aliases: delete, del, rm
 | `--purge` | bool | Purge all objects before deleting the bucket. |
 | `--s3-credentials` | string | Path to S3 credentials file (default: `~/.evroc/credentials.ini`). |
 
-Can delete by bucket name or by `bucket://<bucket>/<object>` path.
+Can delete by bucket name or by `bucket://<bucket>/<object>` path. Deleting a
+non-empty bucket without `--purge` puts it in an irreversible "Pending
+Deletion" state until all object versions and incomplete multipart uploads
+are removed.
 
 ### evroc storage bucket copy
 
@@ -81,6 +84,7 @@ Aliases: get-s3-credentials, s3-creds
 
 | Flag | Type | Description |
 |---|---|---|
+| `--duration` | duration | How long the S3 credentials are valid: 15m to 12h (default: `1h`). |
 | `--path` | string | Output path for credentials (default: `~/.evroc/credentials.ini`). |
 
 ### evroc storage bucket update
@@ -243,13 +247,22 @@ evroc storage bucketserviceaccount label <name> [flags]
 
 ### evroc storage bucketserviceaccountsecret
 
-Manages secrets for bucket service accounts. Subcommand: `get`.
+Manages secrets for bucket service accounts (their S3 access keys).
+Aliases: bucketserviceaccountsecret, bsasec, bsasecret. Subcommand: `get`.
 
 ### evroc storage bucketserviceaccountsecret get
 
 ```
 evroc storage bucketserviceaccountsecret get <name> [flags]
 ```
+
+Get the secret name from the bucket service account's
+`status.s3CredentialsSecretName` field. The output contains
+`data.accessKeyID` and `data.secretAccessKey`.
+
+| Flag | Type | Description |
+|---|---|---|
+| `-o, --out` | string | Output: `yaml` (default), `json`, `list`. |
 
 ## KMS (Key Management)
 
@@ -363,8 +376,32 @@ evroc kms keys delete-abort <key_id> [flags]
 | `Disabled` | No retention (default). Objects can be deleted freely. |
 | `Suspended` | Versioning is suspended. |
 | `Versioned` | All object versions are kept. Deleted objects get a deletion marker. |
-| `Locking` | Object lock enabled. Requires `--default-object-lock-mode` and `--default-object-lock-duration-days`. Objects cannot be deleted until lock expires. |
+| `Locking` | Object lock enabled. Lock mode/duration default to `Soft` and 1 day if unspecified. Objects cannot be deleted until lock expires. |
 
 ## S3 Compatibility
 
-Buckets are S3-compatible. After running `evroc storage bucket get-s3-credentials`, you can use any S3 client (aws-cli, rclone, s3cmd) with the credentials at `~/.evroc/credentials.ini` and the S3 endpoint from `~/.evroc/config.yaml` (`s3URL` field).
+Object Storage exposes an S3-compatible API, but support is partial. Endpoint:
+`https://s3.<region>.evroc.com/` (e.g. `https://s3.se-sto.evroc.com/`), plus the
+region (e.g. `se-sto`) in client config. After running
+`evroc storage bucket get-s3-credentials`, configure any S3 client (aws-cli,
+rclone, s3cmd) with the credentials at `~/.evroc/credentials.ini`.
+
+| Supported | NOT supported |
+|---|---|
+| Presigned URLs (allowed from any origin) | Bucket/object policies |
+| Multipart uploads | Bucket ACLs |
+| Object versioning | Replication |
+| Object tagging | Website hosting |
+| Object locking | Notifications |
+| SSE-C (plus managed at-rest/in-transit encryption) | CORS configuration |
+| One storage class only | RestoreObject |
+
+Lifecycle policies are supported, but transition rules are not.
+
+### Cross-project bucket addressing
+
+To address a bucket belonging to another project over the S3 API, suffix the
+bucket name with the project name separated by a dot: `<bucket>.<project>`
+(e.g. `shared-assets.team-a-data`). The authenticated principal (user or IAM
+service account) must have been granted access to that bucket. Bucket service
+accounts cannot access other projects' buckets.
