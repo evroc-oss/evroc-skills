@@ -7,7 +7,7 @@ metadata:
   author: evroc
   version: "1.5"
   category: security
-allowed-tools: terminal, read_file
+allowed-tools: Read, Grep, Glob
 ---
 
 # evroc-iam
@@ -248,10 +248,12 @@ This revokes every role for that principal on the selected scope.
 
 ### Test permissions via API
 
+Get an access token with `evroc iam get-access-token` and substitute it for
+`YOUR_ACCESS_TOKEN`:
+
 ```bash
-TOKEN=$(evroc iam get-access-token)
 curl -X POST \
-  -H "Authorization: Bearer ${TOKEN}" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "checks": [
@@ -417,7 +419,7 @@ variables (the evroc Go SDK reads these):
 
 ```bash
 export EVROC_SERVICE_ACCOUNT_ID="my-sa"
-export EVROC_SERVICE_ACCOUNT_SECRET="<private-key>"
+export EVROC_SERVICE_ACCOUNT_SECRET="YOUR_PRIVATE_KEY"
 ```
 
 For `hmac-sigv4` credentials, the access key ID and secret access key are

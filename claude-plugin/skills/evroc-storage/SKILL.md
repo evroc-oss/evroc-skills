@@ -7,7 +7,7 @@ metadata:
   author: evroc
   version: "1.7"
   category: infrastructure
-allowed-tools: terminal, read_file
+allowed-tools: Read, Grep, Glob
 ---
 
 # evroc-storage

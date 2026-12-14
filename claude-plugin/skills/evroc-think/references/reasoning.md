@@ -52,7 +52,7 @@ Disable thinking entirely on Qwen3.8-27B:
 
 ```bash
 curl https://models.think.evroc.com/v1/chat/completions \
-  -H "Authorization: Bearer ${API_KEY}" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "Qwen/Qwen3.8-27B",
@@ -65,7 +65,7 @@ Cap reasoning on GLM-5.3 (cannot disable thinking):
 
 ```bash
 curl https://models.think.evroc.com/v1/chat/completions \
-  -H "Authorization: Bearer ${API_KEY}" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "zai-org/GLM-5.3",
