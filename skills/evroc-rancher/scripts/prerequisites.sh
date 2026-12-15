@@ -1,15 +1,56 @@
 #!/usr/bin/env bash
 # evroc-rancher prerequisites checker
 # Checks tools, auth, project, and SSH key setup.
+#
+# READ-ONLY BY DEFAULT: without flags this script changes nothing on the
+# system. It reports what is missing, prints how to fix it, and exits 1 if
+# anything required is absent.
+#
+# With --install it installs missing tools:
+#   - Terraform, via `brew install terraform` (Homebrew only)
+#   - the evroc CLI, via `check-cli.sh --install` (official installer,
+#     curl -fsSL https://docs.evroc.com/install.sh | bash)
+# Pass --install only after the user has explicitly agreed to those installs —
+# the SKILL.md HALT directive governs it.
+#
+# The script never changes evroc configuration: an unset project is reported,
+# not auto-selected.
+#
+# Usage:
+#   bash scripts/prerequisites.sh             # read-only check (default)
+#   bash scripts/prerequisites.sh --install   # also install missing tools (needs user consent)
 
 set -euo pipefail
 
 ERR=0
+INSTALL=0
+
+for arg in "$@"; do
+    case "${arg}" in
+        --install) INSTALL=1 ;;
+        -h|--help)
+            echo "Usage: bash scripts/prerequisites.sh [--install]"
+            echo "  (no flag)   Read-only: report missing prerequisites."
+            echo "  --install   Also install missing Terraform (Homebrew) and the evroc CLI."
+            exit 0
+            ;;
+        *)
+            echo "Error: unknown argument '${arg}'. Usage: bash scripts/prerequisites.sh [--install]" >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ "${INSTALL}" -eq 1 ]]; then
+    echo "Mode: --install (missing tools will be installed)"
+else
+    echo "Mode: read-only (nothing will be installed or changed)"
+fi
 
 # --- 1. Terraform ---
 if command -v terraform &>/dev/null; then
     echo "✓ terraform found: $(terraform version -json | jq -r '.terraform_version')"
-else
+elif [[ "${INSTALL}" -eq 1 ]]; then
     echo "✗ terraform not found. Installing via Homebrew..."
     if command -v brew &>/dev/null; then
         brew install terraform
@@ -17,37 +58,55 @@ else
         echo "  Homebrew not found. Install Terraform manually: https://developer.hashicorp.com/terraform/install"
         ERR=1
     fi
+else
+    echo "✗ terraform not found. Nothing was installed."
+    echo "  Install it manually: https://developer.hashicorp.com/terraform/install (or: brew install terraform)"
+    echo "  Or, with the user's explicit permission, re-run: bash scripts/prerequisites.sh --install"
+    ERR=1
 fi
 
 # --- 2. evroc CLI ---
-# Auto-install via check-cli.sh if evroc is missing.
+# check-cli.sh is read-only unless --install was passed to this script.
 # Ensure PATH includes ~/.local/bin for this session.
 if [[ -d "${HOME}/.local/bin" && ":${PATH}:" != *":${HOME}/.local/bin:"* ]]; then
     export PATH="${HOME}/.local/bin:${PATH}"
 fi
 
-if bash scripts/check-cli.sh 2>&1; then
+CLI_ARGS=()
+if [[ "${INSTALL}" -eq 1 ]]; then
+    CLI_ARGS+=(--install)
+fi
+
+EVROC_OK=0
+if bash scripts/check-cli.sh ${CLI_ARGS[@]+"${CLI_ARGS[@]}"} 2>&1; then
     echo "✓ evroc CLI verified"
-else
+    EVROC_OK=1
+elif [[ "${INSTALL}" -eq 1 ]]; then
     echo "✗ evroc CLI not found and installation failed"
+    ERR=1
+else
+    echo "✗ evroc CLI not found"
     ERR=1
 fi
 
 # --- 3. evroc auth & project ---
-if [[ -f ~/.evroc/config.yaml ]]; then
+if [[ "${EVROC_OK}" -ne 1 ]]; then
+    echo "✗ evroc auth and project not checked (evroc CLI missing)"
+    ERR=1
+elif [[ -f ~/.evroc/config.yaml ]]; then
     echo "✓ ~/.evroc/config.yaml exists"
     PROJECT=$(evroc config current-project 2>/dev/null || true)
     if [[ -z "${PROJECT:-}" ]]; then
-        echo "⚠ No project set. Attempting auto-detection..."
-        PROJECT=$(evroc iam project list -o json 2>/dev/null | jq -r '.items[0].metadata.id // empty')
-        if [[ -n "${PROJECT:-}" ]]; then
-            echo "  Auto-selected project: ${PROJECT}"
-            evroc config set-project "${PROJECT}"
-            echo "  ✓ Project set via evroc config set-project"
+        echo "✗ No project set. Nothing was changed."
+        PROJECTS=$(evroc iam project list -o json 2>/dev/null | jq -r '.items[].metadata.id' 2>/dev/null || true)
+        if [[ -n "${PROJECTS:-}" ]]; then
+            echo "  Available projects:"
+            while IFS= read -r p; do echo "    - ${p}"; done <<< "${PROJECTS}"
+            echo "  Ask the user which one to use, then run: evroc config set-project <project-id>"
         else
-            echo "  ✗ No projects available. Create one: evroc iam project create my-project"
-            ERR=1
+            echo "  No projects found. Create one: evroc iam project create my-project"
         fi
+        ERR=1
     else
         echo "✓ Current project: ${PROJECT}"
     fi
@@ -78,6 +137,9 @@ done
 if [[ $ERR -ne 0 ]]; then
     echo ""
     echo "Some prerequisites are missing. Fix the issues above and re-run."
+    if [[ "${INSTALL}" -ne 1 ]]; then
+        echo "This was a read-only check: nothing was installed or changed."
+    fi
     exit 1
 fi
 

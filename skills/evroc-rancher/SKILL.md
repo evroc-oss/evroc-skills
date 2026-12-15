@@ -52,8 +52,27 @@ Run the prerequisite checker:
 bash scripts/prerequisites.sh
 ```
 
-If any prerequisite needs manual action, the script exits non-zero and reports what
-the user must do.
+The checker is read-only by default: it reports what is missing and never
+installs or changes anything. If a prerequisite is missing, the script exits
+non-zero and prints what is needed.
+
+HALT: If the checker reports a missing tool (Terraform or the evroc CLI), you MUST:
+
+1. Show the user exactly what is missing and what installing it would do:
+   Terraform via `brew install terraform`; the evroc CLI via the official
+   installer (`curl -fsSL https://docs.evroc.com/install.sh | bash`)
+2. Ask: "Install the missing tools now? Type 'yes' to confirm."
+3. Wait for the user to explicitly type 'yes'
+
+Only then run `bash scripts/prerequisites.sh --install`.
+Do NOT pass `--install` without explicit confirmation.
+A silence or ambiguous response is NOT confirmation.
+If the user declines, stop and give them the manual install instructions the
+script printed.
+
+The checker never changes evroc configuration. If it reports "No project set",
+show the user the projects it listed, ask which one to use, and run
+`evroc config set-project <project-id>` with their choice.
 
 **Completion criterion:** Script exits 0 with "✓ All prerequisites met."
 
@@ -169,7 +188,7 @@ The user manages remotes and pushes themselves.
 
 | Script | Purpose | Usage |
 |---|---|---|
-| `scripts/prerequisites.sh` | Check and install tools | `bash scripts/prerequisites.sh` |
+| `scripts/prerequisites.sh` | Check prerequisites (read-only; `--install` only with user consent) | `bash scripts/prerequisites.sh` |
 | `scripts/deploy.sh` | Provision VMs + Rancher | `bash scripts/deploy.sh <workdir> "<ssh_key>" "<password>" [region] [zone] [prefix] [count]` |
 | `scripts/destroy.sh` | Tear down everything | `bash scripts/destroy.sh <workdir>` |
 | `scripts/status.sh` | Check deployment health | `bash scripts/status.sh <rancher_ip>` |
