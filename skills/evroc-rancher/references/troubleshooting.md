@@ -158,7 +158,8 @@ Or include `--project` when logging in:
 evroc login --project <project-name>
 ```
 
-The `scripts/prerequisites.sh` script auto-detects and sets the project if it's missing.
+The `scripts/prerequisites.sh` script reports a missing project and lists the
+available ones, but does not set one. Ask the user which project to use.
 
 ## Terraform provider not loading
 

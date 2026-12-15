@@ -35,11 +35,28 @@ or Think models.
 
 ## Prerequisites
 
-Ensure the evroc CLI is installed:
+Check that the evroc CLI is installed:
 
 ```bash
 bash scripts/check-cli.sh
 ```
+
+`check-cli.sh` is read-only by default: it reports whether the CLI is present
+and never installs or changes anything. If the CLI is missing it prints
+"MISSING" and exits 1.
+
+HALT: If check-cli.sh reports "MISSING", you MUST:
+
+1. Tell the user the evroc CLI is not installed and that installing it runs the
+   official installer (`curl -fsSL https://docs.evroc.com/install.sh | bash`),
+   which writes the binary to `~/.local/bin`
+2. Ask: "Install the evroc CLI now? Type 'yes' to confirm."
+3. Wait for the user to explicitly type 'yes'
+
+Only then run `bash scripts/check-cli.sh --install`.
+Do NOT pass `--install` without explicit confirmation.
+A silence or ambiguous response is NOT confirmation.
+If the user declines, stop and give them the manual install command.
 
 CLI upgrade confirmation: `check-cli.sh` also runs `evroc upgrade --dry-run` and
 prints "UPGRADE AVAILABLE" when a newer CLI release exists. Upgrading replaces
