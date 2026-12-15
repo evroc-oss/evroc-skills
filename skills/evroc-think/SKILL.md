@@ -83,9 +83,10 @@ evroc think sharedmodel list
 
 ### Use a shared model (curl example)
 
+Create one named key with `evroc think apikey create <key-name>` and reuse it in place of `YOUR_API_KEY`. Do not create a new key per request: each create leaves a key on the account, and reusing a name fails with `409 AlreadyExists`.
+
 ```bash
-API_KEY=$(evroc think apikey create temp-key)
-curl -H "Authorization: Bearer ${API_KEY}" \
+curl -H "Authorization: Bearer YOUR_API_KEY" \
   https://models.think.evroc.com/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"zai-org/GLM-5.3","messages":[{"role":"user","content":"Hello"}]}'
@@ -308,8 +309,7 @@ Think exposes `https://models.think.evroc.com/v1` with OpenAI-compatible endpoin
 ### List models via API
 
 ```bash
-API_KEY=$(evroc think apikey create temp-key)
-curl -s -H "Authorization: Bearer ${API_KEY}" \
+curl -s -H "Authorization: Bearer YOUR_API_KEY" \
   https://models.think.evroc.com/v1/models | python3 -c \
   "import sys,json; [print(m['id']) for m in json.load(sys.stdin)['data']]"
 ```
