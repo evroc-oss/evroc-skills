@@ -359,6 +359,90 @@ evroc loadbalancer l4route label <name> [flags]
 | `-a, --add` | stringToString | Label to add (e.g. `key=value`). Default `[]`. |
 | `-r, --remove` | strings | Label key to remove. Repeatable for multiple labels. |
 
+## TLS Routes (SNI pass-through)
+
+`TLSRoute` matches the SNI hostname from the client's TLS ClientHello and forwards the intact TLS stream to a backend service; TLS is terminated at the backends. Requires CLI release 20261216 or newer; on older builds these commands do not exist. Attach routes to a listener created with `--listener-protocol=TLS`.
+
+### evroc loadbalancer tlsroute create
+
+Create a TLS route.
+
+```
+evroc loadbalancer tlsroute create <name> [flags]
+Aliases: create, new
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `--backend-service-ref` | string | Backend service that receives the route's traffic (required). |
+| `--hostname` | strings | SNI hostname to match against the TLS server name sent by the client; repeat or comma-separate (required). |
+
+### evroc loadbalancer tlsroute list
+
+List TLS routes.
+
+```
+evroc loadbalancer tlsroute list [flags]
+Aliases: list, ls
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `-l, --label-selector` | string | Kubernetes-style label selector over user- and system labels. |
+| `-o, --out` | string | Output: `yaml`, `json`, `list` (default: `list`). |
+
+### evroc loadbalancer tlsroute get
+
+Get a TLS route.
+
+```
+evroc loadbalancer tlsroute get <name> [flags]
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `-o, --out` | string | Output: `yaml`, `json`, `list` (default: `yaml`). |
+
+### evroc loadbalancer tlsroute update
+
+Update a TLS route. Both flags REPLACE the existing values — pass the complete intended set.
+
+```
+evroc loadbalancer tlsroute update <name> [flags]
+Aliases: update, u
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `--backend-service-ref` | string | New backend service for the route. |
+| `--hostname` | strings | SNI hostnames; replaces the route's existing hostnames. |
+
+### evroc loadbalancer tlsroute label
+
+Add or remove labels on a TLS route.
+
+```
+evroc loadbalancer tlsroute label <name> [flags]
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `-a, --add` | stringToString | Label to add (e.g. `key=value`). Default `[]`. |
+| `-r, --remove` | strings | Label key to remove. Repeatable for multiple labels. |
+
+### evroc loadbalancer tlsroute delete
+
+Delete a TLS route (destructive — HALT gate applies, see SKILL.md).
+
+```
+evroc loadbalancer tlsroute delete <name> [flags]
+Aliases: delete, del, rm
+```
+
+| Flag | Type | Description |
+|---|---|---|
+| `--force` | bool | Skips interactive prompts and executes the deletion (default `false`). |
+
 ## HTTP Routes (L7)
 
 `--backend-service-ref` and `--hostname` accept short names (resolved in the selected project and region) or full resource references.
